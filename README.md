@@ -9,7 +9,7 @@ Answers come from the **live official docs** (`docs.cribl.io`), not from model m
 Inside Claude Code, run:
 
 ```
-/plugin marketplace add simondev65/claude-cribl-core-plugins
+/plugin marketplace add Cribl-Community/claude-cribl-core-plugins
 /plugin install cribl-core@claude-cribl-core-plugins
 ```
 
@@ -18,11 +18,11 @@ Then `/reload-plugins` (or restart Claude Code). That's it — the five skills b
 Or from a terminal:
 
 ```bash
-claude plugin marketplace add simondev65/claude-cribl-core-plugins
+claude plugin marketplace add Cribl-Community/claude-cribl-core-plugins
 claude plugin install cribl-core@claude-cribl-core-plugins
 ```
 
-Prefer the menus? Run `/plugin` → **Marketplaces** → **Add Marketplace**, paste `https://github.com/simondev65/claude-cribl-core-plugins`, then install `cribl-core`.
+Prefer the menus? Run `/plugin` → **Marketplaces** → **Add Marketplace**, paste `https://github.com/Cribl-Community/claude-cribl-core-plugins`, then install `cribl-core`.
 
 ### Updating
 
