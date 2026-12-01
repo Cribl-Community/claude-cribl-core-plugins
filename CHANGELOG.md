@@ -5,6 +5,17 @@ All notable changes to this marketplace and its plugins are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 plugin versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] — 2026-12-01
+
+Datadog + LogScale dashboard migration; skill credit in generated descriptions
+
+### Changed
+
+- `cribl-dashboard-builder` — SKILL.md updated
+- `cribl-rest-collector-builder` — SKILL.md updated
+- `cribl-search-packs` — SKILL.md updated
+- `cribl-stream-packs` — SKILL.md updated
+
 ## [marketplace 1.1.0] — 2026-12-01
 
 ### Added

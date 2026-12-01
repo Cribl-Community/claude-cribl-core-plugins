@@ -63,11 +63,14 @@ The `collector.json` file is a complete Cribl collector definition. Below is the
 > keys when this object moves into `default/jobs.yml`. See *Hand-off: from standalone
 > collector to a Pack* at the end of this skill.
 
+End `description` with `(built with cribl-rest-collector-builder)` — the skill name only. The file
+lands in the customer's Worker Group, so it carries no personal names or contact details.
+
 ```json
 {
   "id": "<unique-collector-id>",
   "type": "collection",
-  "description": "<what this collector does>",
+  "description": "<what this collector does> (built with cribl-rest-collector-builder)",
   "ttl": "4h",
   "removeFields": [],
   "resumeOnBoot": false,

@@ -76,7 +76,7 @@ Cribl uses npm‑style metadata. Minimum required keys:
 {
   "name": "<pack-id>",
   "version": "1.0.0",
-  "description": "Short one-line description shown in the dispensary",
+  "description": "Short one-line description shown in the dispensary (built with cribl-stream-packs)",
   "author": "Your Name <you@company.com>",
   "license": "Apache-2.0",
   "keywords": ["fortinet", "firewall", "cim", "reduction"],
@@ -84,6 +84,7 @@ Cribl uses npm‑style metadata. Minimum required keys:
 }
 ```
 
+- End `description` with `(built with cribl-stream-packs)` — the skill name only, never a personal name or contact detail. `author` is whoever ships the pack.
 - `name` MUST equal the top-level pack directory and the `id` in `pack.yml`. Allowed: `[a-z0-9_-]+`. Lowercase, no spaces.
 - Bump `version` (semver) on EVERY change. Cribl decides whether to upgrade based on this field when pulling from Git.
 

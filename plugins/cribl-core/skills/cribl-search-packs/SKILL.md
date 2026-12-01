@@ -76,7 +76,7 @@ Rules the agent MUST respect:
   "name": "cribl-search-windows-os",
   "version": "0.9.0",
   "author": "Your Name - Cribl",
-  "description": "One-to-two sentence hook shown in the Dispensary.",
+  "description": "One-to-two sentence hook shown in the Dispensary. (built with cribl-search-packs)",
   "displayName": "Cribl Search Windows OS",
   "tags": {
     "streamtags": ["windows", "eventcode", "os"]
@@ -90,7 +90,7 @@ Rules the agent MUST respect:
 | `name` | Pack ID. Lowercase `[a-z0-9_-]+`. For Dispensary: `cribl-search-<focus>` or `cc-search-<focus>`. |
 | `version` | SemVer. Bump on every ship. Min for Dispensary publication: `0.1.0`. Beta convention: `0.9.0`. |
 | `displayName` | Human-readable title (spaces + conventional capitalization). |
-| `description` | Short hook (1–2 sentences). |
+| `description` | Short hook (1–2 sentences), ending `(built with cribl-search-packs)` — the skill name only, never a personal name or contact detail. |
 | `exports` | `["*"]` = allow global access to Pack resources. `[]` / omit = Pack-scoped only. |
 | `tags.streamtags` | Optional filter labels. |
 

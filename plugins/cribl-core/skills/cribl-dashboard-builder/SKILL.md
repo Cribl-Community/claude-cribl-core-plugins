@@ -1,7 +1,7 @@
 ---
 name: cribl-dashboard-builder
-description: "Build, test, and deploy dashboards in Cribl Search, and migrate dashboards from Splunk, Sumo Logic, Kibana, and Grafana. Use when creating, updating, or migrating Cribl Search dashboards or panels."
-argument-hint: "describe the dashboard to build, or paste a dashboard from Splunk/Sumo/Kibana/Grafana to migrate"
+description: "Build, test, and deploy dashboards in Cribl Search, and migrate dashboards from Splunk, Sumo Logic, Kibana, Grafana, Datadog, and CrowdStrike Falcon LogScale (Humio / Falcon NG-SIEM). Use when creating, updating, or migrating Cribl Search dashboards or panels."
+argument-hint: "describe the dashboard to build, or paste a dashboard from Splunk/Sumo/Kibana/Grafana/Datadog/LogScale to migrate"
 desktop: degraded
 desktop-note: Authoring and migration work in chat; the deploy and test steps need the Cribl CLI and a shell.
 ---
@@ -13,7 +13,7 @@ This skill enables Claude to build production-quality Cribl Search dashboards an
 - **Part A — Building** dashboards from scratch by:
   1. Using the **Cribl MCP server** to discover datasets, test queries, and validate field names
   2. Using the **Cribl REST API** (via bash/curl) to create and update dashboards programmatically
-- **Part B — Migrating** dashboards from Splunk, Sumo Logic, Elastic/Kibana, and Grafana into valid Cribl Search dashboard JSON. Migration parses the source format and translates queries, then emits Cribl JSON using all the schema, chart, parent-search, and deployment patterns defined in Part A.
+- **Part B — Migrating** dashboards from Splunk, Sumo Logic, Elastic/Kibana, Grafana, Datadog, and CrowdStrike Falcon LogScale (Humio / Falcon Next-Gen SIEM) into valid Cribl Search dashboard JSON. Migration parses the source format and translates queries, then emits Cribl JSON using all the schema, chart, parent-search, and deployment patterns defined in Part A.
 
 When migrating, always build the Cribl output using the schema and rules in **Part A** — the migration layer only handles source-format parsing and query translation; the Cribl output structure, parent search patterns, chart configs, and deployment steps live in Part A.
 
@@ -967,7 +967,7 @@ for ds in DATASETS:
 
 # PART B — MIGRATING FROM OTHER VENDORS
 
-Converts dashboards from Splunk, Sumo Logic, Elastic/Kibana, and Grafana into valid Cribl Search dashboard JSON. This part only covers the source-format parsing and query translation layers. The Cribl output schema, parent search patterns, chart configs, and deployment steps are all in **Part A** above — emit all Cribl JSON using those rules.
+Converts dashboards from Splunk, Sumo Logic, Elastic/Kibana, Grafana, Datadog, and CrowdStrike Falcon LogScale into valid Cribl Search dashboard JSON. This part only covers the source-format parsing and query translation layers. The Cribl output schema, parent search patterns, chart configs, and deployment steps are all in **Part A** above — emit all Cribl JSON using those rules.
 
 ## Migration Workflow
 
@@ -1660,6 +1660,269 @@ def translate_grafana_time(time_obj):
 
 ---
 
+## Vendor 5: CrowdStrike Falcon LogScale (Humio / Falcon Next-Gen SIEM)
+
+LogScale (formerly Humio) is also the query engine behind CrowdStrike **Falcon Next-Gen SIEM**, so Falcon dashboards export the same way. Queries are written in **CQL** (LogScale Query Language).
+
+### Format Detection
+
+| Shape | Giveaway |
+|---|---|
+| Dashboard template **YAML** ("Export as template" / `.yaml`) | `$schema: https://schemas.humio.com/dashboard/v0.x.0`; `widgets:` is a **map keyed by widget id**; `parameters:` is a map keyed by parameter name |
+| The same template as JSON | `$schema` mentions humio/logscale, or `widgets` values carry a `queryString` |
+| GraphQL API response | `data.searchDomain.dashboard.widgets[]` — an **array** of `__typename`-tagged widgets (`QueryBasedWidget`, `NoteWidget`, `ParameterPanel`) |
+
+A `queryString` key on a widget is unique to LogScale. Datadog uses `definition` and New Relic uses `rawConfiguration`.
+
+The export does **not** record the repository/view the dashboard runs against. Use `#repo=` in the query when present; otherwise emit `dataset="cribl_search_sample"` and ask the user for the real dataset. **Always** tell the user this.
+
+### LogScale Parser
+
+```python
+import yaml, json
+
+def parse_logscale_dashboard(text):
+    t = text.strip()
+    d = json.loads(t) if t[:1] in "{[" else yaml.safe_load(t)
+    d = (d.get("data", {}).get("searchDomain", {}).get("dashboard")
+         or d.get("data", {}).get("dashboard") or d)
+
+    raw = d.get("widgets") or {}
+    widgets = ([dict(w, id=w.get("id", f"w{i}")) for i, w in enumerate(raw)]
+               if isinstance(raw, list) else [dict(w, id=k) for k, w in raw.items()])
+
+    shared = d.get("sharedTimeInterval") or {}
+    panels, notes = [], []
+    for w in widgets:
+        kind = str(w.get("type") or w.get("__typename") or "").lower()
+        grid = {"x": w.get("x", 0), "y": w.get("y", 0),
+                "w": w.get("width", 4), "h": w.get("height", 4)}    # 12-column grid
+        if "parameter" in kind:
+            continue                                   # parameters become inputs (below)
+        if "note" in kind:
+            notes.append({"title": w.get("title", ""), "text": w.get("text", ""), "grid": grid})
+            continue
+        panels.append({
+            "title": w.get("title", ""),
+            "query": w.get("queryString", ""),
+            "source_viz": w.get("visualization", ""),   # empty → infer from the query
+            "start": w.get("start"), "end": w.get("end", "now"),
+            "grid": grid,
+        })
+
+    return {
+        "title": d.get("name", "Migrated Dashboard"),
+        "description": d.get("description", ""),
+        "panels": panels,
+        "notes": notes,                                # → markdown.default
+        "parameters": d.get("parameters") or {},
+        # When enabled, sharedTimeInterval OVERRIDES every widget's own start/end.
+        "shared_time": shared if shared.get("enabled", True) and shared.get("start") else None,
+    }
+```
+
+Time strings are relative durations (`24h`, `7d`, `2 hours`, `1w`). Emit them as `-24h`, `-7d`, `-2h`, `-7d`. Cribl has no week unit, so expand weeks to days. Epoch milliseconds become epoch seconds. A widget whose `start` differs from the dashboard window gets its own panel time range, unless `sharedTimeInterval` is on. `isLive: true` has no Cribl equivalent: set an auto-refresh or drop it, and flag it either way.
+
+### CQL → Cribl KQL Translation Table
+
+**Precedence trap:** in CQL, `or` binds **tighter** than `and`, and putting two terms next to each other is an implicit `and`. `a b or c` means `a and (b or c)`. Parenthesize every group you emit.
+
+| CQL | Cribl KQL | Notes |
+|---|---|---|
+| `#repo=base_sensor` | `dataset="base_sensor"` | No `#repo` → `dataset="cribl_search_sample"` + flag. `#repo=*` → drop |
+| `#event_simpleName=ProcessRollup2` | `event_simpleName == "ProcessRollup2"` | Other `#tag=` filters: drop the `#` |
+| `field=value` / `field=web*` | `field == "value"` / `field == "web*"` inline after `dataset=` | The lead-filter grammar matches globs natively |
+| `field!=value` | `field != "value"` | Glob value → `not (field == "x*")` |
+| `"free text"` / `error` | `"free text"` inline after `dataset=` | Mid-pipeline: `\| where _raw contains "…"` |
+| `field=/re/i` | `\| where field matches regex "(?i)re"` | Regex can't go inline. Use `@"…"` when the pattern has `\` |
+| `/user=(?<user>\w+)/` (bare regex with named group) | `\| extract type=regex source=_raw regex=@"user=(?<user>\w+)"` then `\| where isnotnull(user)` | CQL regex filters **and** extracts |
+| `regex("…", field=f)` | same as above with `source=f` | `strict=false` → skip the `where` |
+| `in(f, values=[a, b])` | `f in ("a", "b")` | Glob values → OR of `contains`/`startswith` |
+| `not x` / `!x` | `not(x)` in `where`; `not (x)` inline | A bare `not` is rejected in `where` |
+| `?param` / `?{param=*}` | `"$param"` | Dashboard parameter → Cribl input token |
+| `@rawstring` / `@timestamp` | `_raw` / `_time` | |
+| `x := a * b` / `eval(x=a*b)` | `\| extend x = a * b` | Map functions: `lower`→`tolower`, `length`→`strlen`, `concat([a,b])`→`strcat(a,b)`, `if(c, then=a, else=b)`→`iif(c,a,b)`. Put spaces around `/` |
+| `groupBy([a, b])` | `\| summarize _count=count() by a, b` | The default function is `count()` |
+| `groupBy(a, function=[count(), avg(x)])` | `\| summarize _count=count(), _avg=avg(x) by a` | Keep LogScale's `_name` aliases so a later `sort(_count)` still resolves |
+| `count(f, distinct=true)` / `count(as=n)` | `_count=dcount(f)` / `n=count()` | `count(f)` → `countif(isnotnull(f))` |
+| `sum(x)` / `avg(x)` / `min(x)` / `max(x)` | `_sum=sum(x)` / `_avg=avg(x)` / `_min=min(x)` / `_max=max(x)` | `as=` overrides the alias |
+| `percentile(field=x, percentiles=[95])` | `_95=percentile(x, 95)` | |
+| `collect(f)` / `selectLast(f)` | `f=values(f)` / `f=findlatest(f)` | |
+| `timeChart(series=h, span=5m, function=count())` | `\| timestats span=5m _count=count() by h` | No `span` → LogScale auto-buckets. Pick a span and flag it |
+| `bucket(span=1h, field=f)` | `\| timestats span=1h _count=count() by f` | |
+| `top(f, limit=10)` | `\| summarize _count=count() by f \| sort by _count desc \| limit 10` | `top(f, sum=x)` → `_sum=sum(x)` |
+| `sort(f, order=asc, limit=N)` | `\| sort by f asc \| limit N` | `sort()` with no field = `_count` desc |
+| `head(N)` / `tail(N)` | `\| limit N` | On raw events, first `\| sort by _time asc` (head) or `desc` (tail) |
+| `table([a, b])` / `select([a, b])` | `\| project a, b` | `table` also takes `sortby=`/`limit=` |
+| `drop([a])` | `\| project-away a` | |
+| `rename(a, as=b)` | `\| project-rename b=a` | |
+| `default(field=f, value=v)` | `\| extend f = coalesce(f, "v")` | |
+| `replace("re", with="x", field=f)` | `\| extend f = replace_regex(f, "re", "x")` | |
+| `parseJson()` | `\| extract type=json` | `field=f` → `source=f` |
+| `match(file="assets.csv", field=host)` | `\| lookup "assets" on host` | Knowledge dependency: upload the CSV. `column=c` → `on $left.host == $right.c`. `strict=true` (default) dropped unmatched events → add `\| where isnotnull(<col>)` |
+| `ipLocation(ip)` | `\| ip-lookup 'GeoLite2-City' on ip` | Knowledge dependency: the MMDB |
+| `$savedQuery()` / `$falcon/…:fn()` | `// MIGRATION TODO` | Saved query: recreate it as a Cribl macro or saved search and **list it for the user** |
+| `case { … }`, `join()`, `defineTable()`, `correlate()`, `series()`, `window()`, `formatTime()`, `split()`, `kvParse()`, `array:*()` | `// MIGRATION TODO` | No verified equivalent — translate by hand |
+| `worldMap(ip=f)` | `// MIGRATION TODO` | Rebuild as `ip-lookup` + `summarize count() by country` → `chart.map` |
+| `sankey(source=a, target=b)` | `\| summarize _count=count() by a, b` | No Sankey viz — show as a table and flag it |
+| `//` and `/* … */` comments | strip | |
+
+### LogScale Visualization Type Map
+
+The grid is **12 columns**, the same as Cribl, so `x`/`width` carry over unchanged.
+
+| LogScale `visualization` | Cribl Type | Notes |
+|---|---|---|
+| `time-chart` | `chart.line` | |
+| `area-chart` | `chart.area` | |
+| `bar-chart` | `chart.horizontalBar` | LogScale bar charts are horizontal by default |
+| `pie-chart` / `donut` | `chart.pie` | Donut has no separate type in Cribl |
+| `table-view` | `list.table` | |
+| `single-value` | `chart.column` (KPI-style, single bar) | Flag it |
+| `gauge` | `chart.column` (KPI-style) | No gauge type. Flag it |
+| `heat-map` | `chart.column` (flag as heatmap) | |
+| `scatter-chart` | `chart.scatter` (flag) | |
+| `world-map` | `chart.map` | Needs `ip-lookup` + a `country` field (see Choropleth Map Panel) |
+| `event-list` | `list.table` + `\| project _time, _raw` | `list.events` is only the hidden parent container |
+| `sankey` | `list.table` (flag) | |
+| _(none)_ | infer from the query | `timeChart`/`bucket` → line; `groupBy`/`top`/aggregates → table; otherwise an event table |
+| `note` widget | `markdown.default` | Text is already markdown |
+| `parameterPanel` widget | — | Drop it; parameters become inputs |
+
+### LogScale Parameter → Cribl Input Map
+
+| Parameter `type` | Cribl input | Notes |
+|---|---|---|
+| `query` | `input.dropdown` populated from search | Translate the parameter's CQL `query` as above. `valueField`/`labelField` name the option columns; `timeInterval` is the option query's window |
+| `list` (`values:` map or array) | `input.dropdown` (static) | `values` map is `value: label` |
+| `text` | `input.text` | Default is usually `*`. A `field == "$p"` inline filter treats `*` as match-all |
+| `file` | `input.dropdown` (static `*`) | Options came from an uploaded file — upload it as a lookup and switch to a query-backed dropdown; flag |
+| `isMultiParam: true` | `input.text` (comma list) + `field in ($p)` | No native multiselect; flag |
+
+Order the inputs by each parameter's `order`. If a query references `?name` and no parameter of that name is defined, flag it.
+
+---
+
+## Vendor 6: Datadog
+
+### Format Detection
+
+Datadog's **Export dashboard JSON** (or `GET /api/v1/dashboard/<id>`) gives `{title, description, layout_type, widgets[], template_variables[]}`. Each widget is `{id, definition: {type, title, requests, …}, layout: {x, y, width, height}}`. The giveaway is a `widgets[]` whose entries carry a `definition` object. New Relic uses `rawConfiguration`; LogScale uses `queryString`.
+
+- `layout_type: "ordered"` (and modern `"free"`) layouts use a **12-column grid, the same as Cribl**. Carry `x`/`width` over **unchanged**; don't halve them. Only legacy screenboards with large unit coordinates need scaling to fit 12 columns.
+- `type: "group"` (and `powerpack`) widgets nest children under `definition.widgets`, with **child layouts relative to the group**. Add the group's `y` to each child, and emit the group title as a `markdown.default` header row.
+- Monitor and status widgets have no Cribl equivalent; skip and list them for the user. That covers `manage_status`, `alert_graph`, `alert_value`, `check_status`, `slo`, `event_timeline`, `servicemap`, `trace_service`, `topology_map`, `image` and `iframe`.
+
+### Datadog Parser
+
+```python
+import json
+
+def parse_datadog_dashboard(json_str):
+    d = json.loads(json_str)
+    panels, notes, skipped = [], [], []
+
+    def walk(widgets, y_offset=0):
+        for w in widgets:
+            df, lay = w.get("definition", {}), w.get("layout", {})
+            t = df.get("type", "")
+            grid = {"x": lay.get("x", 0), "y": lay.get("y", 0) + y_offset,
+                    "w": lay.get("width", 4), "h": lay.get("height", 2)}      # 12-col, unchanged
+            if t in ("group", "powerpack"):
+                if df.get("title"):
+                    notes.append({"text": f"## {df['title']}", "grid": {**grid, "w": 12, "h": 1}})
+                walk(df.get("widgets", []), grid["y"] + 1)                    # children are group-relative
+            elif t in ("note", "free_text"):
+                notes.append({"text": df.get("content") or df.get("text", ""), "grid": grid})
+            elif "requests" in df or t in ("log_stream", "list_stream"):
+                reqs = df.get("requests", [])
+                if isinstance(reqs, dict):                                    # hostmap {fill}, scatterplot {table}|{x,y}
+                    reqs = [reqs[k] for k in ("table", "fill", "x", "y") if k in reqs]
+                panels.append({"title": df.get("title", ""), "source_viz": t, "requests": reqs,
+                               "live_span": (df.get("time") or {}).get("live_span"), "grid": grid})
+            else:
+                skipped.append(t)
+
+    walk(d.get("widgets", []))
+    return {"title": d.get("title", "Migrated Dashboard"), "description": d.get("description", ""),
+            "panels": panels, "notes": notes, "skipped": skipped,
+            "template_variables": d.get("template_variables", [])}
+```
+
+A request comes in one of two shapes:
+- **Modern:** `queries[]` (each with a `name`, a `data_source` of `metrics` or `logs`, and a `query`, or `search`/`compute`/`group_by` for logs) plus `formulas[]` (`formula`, `alias`, `limit`).
+- **Legacy:** a `q` string. Several series are comma-separated, and a series can be an arithmetic expression such as `a + b`.
+
+### Datadog Metric Query → Cribl KQL
+
+Grammar: `[space_agg:]metric.name{scope}[ by {tag,…}][.rollup(method[, seconds])][.as_count()]`, optionally wrapped in `top()`, `exclude_null()` or `abs()`. Metric points are rows in the metrics dataset with **`__name__` = the metric name and `value` = the sample**; tags are fields. This is the same model as the PromQL table under Grafana. Check the field names against the user's metrics dataset.
+
+| Datadog | Cribl KQL | Notes |
+|---|---|---|
+| `avg:system.cpu.user{*}` | `dataset="<metrics>" __name__ == "system.cpu.user"` | `*` scope = no filter |
+| `{env:prod,role:web}` | `… and env == "prod" and role == "web"` inline after `dataset=` | Inline filters glob natively (`role:web*`) |
+| `{!env:dev}` | `not (env == "dev")` | |
+| `{$env}` / `{env:$env.value}` (template variable) | `\| where ("$env" == "*" or env == "$env")` | **Not** `env == "$env"`. Datadog's `*` default keeps series with no `env` tag at all; a plain equality drops them. Combine all variables into one `where` |
+| `by {host,instance-type}` | `by host, ["instance-type"]` | Bracket tags containing `-` |
+| Timeseries widget | `\| timestats span=<s> query1=avg(value) by …` | Span from `.rollup(…, N)` if present, else from the window: ≤1h → `1m`, ≤4h → `5m`, ≤1d → `15m`, ≤2d → `30m`, ≤1w → `1h`, longer → `6h` |
+| Scalar widget (toplist, query value, table) with the same time and space aggregator | `\| summarize query1=max(value) by …` | |
+| Scalar where they differ: `sum:aws.ec2.host_ok{*}.rollup(max)`, or `aggregator: "max"` on a `sum:` query | `\| timestats span=5m _v=sum(value) by … \| summarize query1=max(_v) by …` | Two levels, as Datadog computes it: space aggregate per time bucket, then time aggregate |
+| `p95:latency{*}` | `percentile(value, 95)` | |
+| `.as_count()` | `sum(value)` | `.as_rate()`: values are per sample; divide by the span in seconds and flag |
+| `top(q, 10, 'max', 'asc')` on a scalar | `… \| sort by query1 asc \| limit 10` | On a timeseries it picked series; Cribl shows every series, so flag it |
+| `exclude_null(query1)` | `\| where isnotnull(query1)` | |
+| Formula `limit: {count: N, order}` | `\| sort by query1 <order> \| limit N` | |
+| Several queries with the **same** aggregator, scope and `by` (load 1/5/15, CPU idle/user/system…) | One query: `__name__ in ("system.load.1", "system.load.5") … by …, __name__` | Each metric becomes a series. Record the formula aliases in a comment |
+| Formula arithmetic (`query2 - query1`, `-query1`, legacy `a + b`) | `// MIGRATION TODO` | Needs the series pivoted to columns, then `extend`. **Never** keep just the first operand |
+| Queries with different aggregators or scopes in one widget | First query + `// MIGRATION TODO` | Split into separate panels |
+| `per_second()`, `cumsum()`, `timeshift()`, `anomalies()`, `forecast()`, `outliers()` | `// MIGRATION TODO` | |
+
+### Datadog Log Query → Cribl KQL
+
+| Datadog | Cribl KQL | Notes |
+|---|---|---|
+| `service:web status:error` | `dataset="<logs>" service == "web" and status == "error"` | Adjacent terms = AND |
+| `@http.status_code:404` | `http.status_code == "404"` | Drop the `@` on attributes |
+| `-env:dev` / `NOT env:dev` | `not (env == "dev")` | |
+| `service:(web OR api)` | `(service == "web" or service == "api")` | |
+| `@duration:>=500` / `@duration:[100 TO 500]` | `duration >= 500` / `(duration >= 100 and duration <= 500)` | |
+| `"timed out"` / `error*` | `"timed out"` / `"error*"` inline | Free text |
+| `compute: {aggregation: count}` + `group_by: [{facet: "@http.status_code", limit: 5}]` | `\| summarize query1=count() by http.status_code \| sort by query1 desc \| limit 5` | `cardinality` → `dcount(f)`; `avg`/`sum`/`min`/`max` of a measure → `avg(f)`… |
+| `log_stream` / `list_stream` widget | the filter + `\| limit 100` | Event list |
+| APM / RUM / events / security data sources | `// MIGRATION TODO` | |
+
+### Datadog Visualization Type Map
+
+| Datadog `type` | Cribl Type | Notes |
+|---|---|---|
+| `timeseries` (`display_type: line` / `area` / `bars`) | `chart.line` / `chart.area` / `chart.column` | |
+| `toplist` | `chart.horizontalBar` | Ranked list, sorted by the value |
+| `query_value`, `change` | `chart.column` (KPI-style, single bar) | |
+| `query_table` | `list.table` | |
+| `heatmap` | `chart.column` (flag as heatmap) | |
+| `distribution` | `chart.column` | |
+| `scatterplot` | `chart.scatter` (flag) | X and Y are two queries. Pivot to one row per group with both values; flag it |
+| `sunburst` | `chart.pie` | |
+| `geomap` | `chart.map` | Needs a `country` field |
+| `hostmap` | `list.table` (one row per host, flag) | No host-map type |
+| `note` / `free_text` | `markdown.default` | Content is already markdown |
+| `group` / `powerpack` | markdown header row + children | |
+| Conditional formats, markers / threshold bands | not carried over | Flag. Re-create as panel thresholds where supported |
+| `time: {live_span: "1w"}` | panel time range `-7d` | `1mo` → `-30d`. Otherwise the panel uses the dashboard time picker |
+
+### Datadog Template Variable → Cribl Input Map
+
+| Datadog | Cribl input | Notes |
+|---|---|---|
+| `{name, prefix, default: "*", available_values: []}` | `input.dropdown` populated from search: `dataset="<metrics>" isnotempty(<prefix>) \| summarize by <prefix>` | Default `*`. Filters use the `("$name" == "*" or <prefix> == "$name")` form above |
+| `available_values: ["web", "api"]` | `input.dropdown` (static) with `*` plus the values | |
+| `defaults: [...]` (multi) | `input.text` (comma list) + `field in ($name)` | No native multiselect; flag |
+| No `prefix` | `input.text` | |
+
+Variable names often contain `-` (`instance-type`). Keep the name; the `$instance-type` token still substitutes.
+
+---
+
 ## Parent Search Inference
 
 After parsing all panels, group them by shared base query to create parent searches:
@@ -1724,6 +1987,10 @@ def migrate_dashboard(source_json_or_xml, source_vendor, target_dataset_map=None
         parsed = parse_kibana_export(source_json_or_xml)
     elif source_vendor == "grafana":
         parsed = parse_grafana_dashboard(source_json_or_xml)
+    elif source_vendor == "datadog":
+        parsed = parse_datadog_dashboard(source_json_or_xml)
+    elif source_vendor == "logscale":          # also Humio / Falcon NG-SIEM
+        parsed = parse_logscale_dashboard(source_json_or_xml)
     else:
         raise ValueError(f"Unknown vendor: {source_vendor}")
 
@@ -1810,7 +2077,13 @@ def generate_migration_report(panels):
 | TSVB pipeline aggregations | Kibana | Hand translation; complex pipeline syntax |
 | Vega / Vega-Lite | Kibana | No equivalent; remove and flag |
 | Timelion expressions | Kibana | Hand translation; often translatable to timestats |
-| Multi-value template vars | Grafana, Splunk | Approximate with text input; flag |
+| Multi-value template vars | Grafana, Splunk, LogScale, Datadog | Approximate with text input; flag |
+| Template variable default `*` on series without that tag | Datadog | Emit `("$v" == "*" or tag == "$v")`, never `tag == "$v"` — the plain form silently empties panels whose metrics lack the tag |
+| Formula arithmetic across queries (`query2 - query1`) | Datadog | Flag as TODO; never keep only the first operand |
+| Grid halved by mistake | Datadog | Ordered layouts are already 12 columns — carry `x`/`width` over unchanged; group children are group-relative |
+| Repository/view not in the export | LogScale | Use `#repo=` when the query has one; otherwise ask the user which dataset, and flag every panel left on `cribl_search_sample` |
+| `or` binding tighter than `and` | LogScale | `a b or c` = `a and (b or c)` — parenthesize on emit, never copy the boolean text as-is |
+| Saved-query calls (`$name()`, `$falcon/…`) and `match(file=…)` lookups | LogScale | Knowledge dependencies — list each one for the user (recreate as a Cribl macro / saved search, upload the CSV) |
 
 ---
 
@@ -1840,11 +2113,23 @@ def generate_migration_report(panels):
 - [ ] Top-level `id` present and matches `^[a-zA-Z0-9_]+$` (required for API create — no hyphens or spaces)
 - [ ] Top-level dashboard structure: `id`, `schedule`, `groups`, `name`, `elements` — no `description` or `category`
 
+## Knowledge-Object Dependencies — always tell the user
+
+When a source dashboard's queries reference **lookup tables, search macros, saved searches, eventtypes, tags, data models, KV Store collections, custom commands, or a GeoIP MMDB**, the converted dashboard will not return data until those objects exist in Cribl Search. The conversion itself cannot create them. **Every time**, list each referenced object for the user: its type, its name, the panels that use it, and what to do. Use one of these actions:
+
+- **Included in the app package**: if the user supplied a Splunk app (`.spl`/`.tgz`/`.zip`) that ships it (`lookups/*.csv`, `default/macros.conf`, `transforms.conf`, `savedsearches.conf`, `eventtypes.conf`), say it can be **imported** from there. Lookup CSVs go to Knowledge → Lookups under the name the KQL references. Macros must be **re-created with a KQL body**, because a Splunk macro definition is SPL.
+- **Not included**: say it must be **uploaded or created manually**. Lookups go in Knowledge → Lookups, macros in Knowledge → Macros, saved searches get converted and saved under the same name. Point to where it lives in Splunk (Settings → Lookups, Settings → Advanced search → Search macros, or the app's `.conf` files).
+- **No Cribl equivalent** (eventtype, tag, data model, custom command): say the query needs a manual rewrite (inline the eventtype/tag filter, point at the right dataset).
+- A `transforms.conf` definition with `external_type = kvstore` is a **KV Store collection**. Export it to CSV and upload it as a lookup.
+
+Never report a dashboard as "fully converted" while any of these are outstanding. The Viz-Lab dashboard importer surfaces these automatically in its **Required knowledge objects** panel on the Preview and Result steps.
+
 ## Pre-Migration Checklist
 
 - [ ] Source dashboard exported completely (including referenced saved objects for Kibana)
 - [ ] All index/dataset names mapped to Cribl dataset names
 - [ ] Lookup files referenced in queries uploaded to Cribl Search
+- [ ] Every referenced lookup / macro / saved search / eventtype / tag / data model listed for the user as **import from app package**, **create manually**, or **rewrite** (see *Knowledge-Object Dependencies*)
 - [ ] MMDB file (`GeoLite2-City.mmdb`) uploaded if geo enrichment used
 - [ ] Every `// MANUAL` query hand-translated and verified with `cribl_runSearchQuery`
 - [ ] Migration report reviewed — all flags addressed or accepted

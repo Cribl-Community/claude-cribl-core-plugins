@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "cribl-core",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cribl product expertise for Claude — answer product questions from live Cribl docs, build and migrate Cribl Search dashboards, author Stream and Search Packs, and generate REST collector configs.",
   "author": {
     "name": "Simon Duchene",
