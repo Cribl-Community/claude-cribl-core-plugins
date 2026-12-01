@@ -11,24 +11,29 @@ Inside Claude Code, run:
 ```
 /plugin marketplace add Cribl-Community/claude-cribl-core-plugins
 /plugin install cribl-core@claude-cribl-core-plugins
+/plugin install app-creation@claude-cribl-core-plugins
 ```
 
-Then `/reload-plugins` (or restart Claude Code). That's it — the five skills below are available.
+Then `/reload-plugins` (or restart Claude Code). That's it — the skills below are available. Install only the plugins you need: `app-creation` is for authoring Cribl Apps.
 
 Or from a terminal:
 
 ```bash
 claude plugin marketplace add Cribl-Community/claude-cribl-core-plugins
 claude plugin install cribl-core@claude-cribl-core-plugins
+claude plugin install app-creation@claude-cribl-core-plugins
 ```
 
-Prefer the menus? Run `/plugin` → **Marketplaces** → **Add Marketplace**, paste `https://github.com/Cribl-Community/claude-cribl-core-plugins`, then install `cribl-core`.
+Prefer the menus? Run `/plugin` → **Marketplaces** → **Add Marketplace**, paste `https://github.com/Cribl-Community/claude-cribl-core-plugins`, then install `cribl-core` and/or `app-creation`.
+
+> **Already installed `app-creation` from `claude-cribl-app-plugins`?** It is the same plugin. Keep one copy, or every app skill shows up twice — e.g. `claude plugin uninstall app-creation@claude-cribl-app-plugins` before installing it from here.
 
 ### Updating
 
 ```bash
 claude plugin marketplace update claude-cribl-core-plugins
 claude plugin update cribl-core@claude-cribl-core-plugins
+claude plugin update app-creation@claude-cribl-core-plugins
 ```
 
 Releases are listed in [CHANGELOG.md](./CHANGELOG.md). For more on plugin management, see the [Claude Code documentation](https://docs.claude.com/en/docs/claude-code/plugins).
@@ -38,6 +43,7 @@ Releases are listed in [CHANGELOG.md](./CHANGELOG.md). For more on plugin manage
 | Plugin | Description |
 |--------|-------------|
 | **[cribl-core](./plugins/cribl-core/README.md)** | Cribl product expertise and authoring workflows. Answers product questions from live Cribl docs, builds and migrates Cribl Search dashboards, authors Stream and Search Packs, and generates REST collector configs from API documentation. |
+| **[app-creation](https://github.com/Cribl-Community/claude-cribl-app-plugins/tree/main/plugins/app-creation)** | Author Cribl Apps: `app-questions` → `app-brief` → `app-validate` → `app-implement`. Maintained in [claude-cribl-app-plugins](https://github.com/Cribl-Community/claude-cribl-app-plugins) and linked into this marketplace, so you get the latest from that repo — file issues and PRs there. |
 
 ## Skills
 

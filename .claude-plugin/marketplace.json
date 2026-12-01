@@ -8,7 +8,7 @@
   },
   "metadata": {
     "description": "Claude Code plugins for working with the Cribl product suite.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "pluginRoot": "./plugins"
   },
   "plugins": [
@@ -38,6 +38,27 @@
       ],
       "category": "observability",
       "skills": ["./skills/"]
+    },
+    {
+      "name": "app-creation",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/Cribl-Community/claude-cribl-app-plugins.git",
+        "path": "plugins/app-creation"
+      },
+      "description": "Author Cribl Apps — define the problem and workflows, generate an implementation brief, validate it against the problem, then implement. Maintained in Cribl-Community/claude-cribl-app-plugins and linked here.",
+      "author": {
+        "name": "Glenn Block",
+        "url": "https://github.com/Cribl-Community/claude-cribl-app-plugins"
+      },
+      "homepage": "https://github.com/Cribl-Community/claude-cribl-app-plugins",
+      "repository": "https://github.com/Cribl-Community/claude-cribl-app-plugins",
+      "keywords": [
+        "cribl",
+        "apps",
+        "app-platform"
+      ],
+      "category": "development"
     }
   ]
 }

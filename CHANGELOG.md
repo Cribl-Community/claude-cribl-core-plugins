@@ -5,6 +5,17 @@ All notable changes to this marketplace and its plugins are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 plugin versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [marketplace 1.1.0] — 2026-12-01
+
+### Added
+
+- `app-creation` — the Cribl App authoring plugin (`app-questions`, `app-brief`,
+  `app-validate`, `app-implement`) is now installable from this marketplace:
+  `claude plugin install app-creation@claude-cribl-core-plugins`. It is linked,
+  not copied — the source stays in
+  [claude-cribl-app-plugins](https://github.com/Cribl-Community/claude-cribl-app-plugins)
+  and tracks its `main` branch.
+
 ## [1.0.0] — 2026-10-16
 
 First public release of the `cribl-core` plugin.
