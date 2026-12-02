@@ -75,6 +75,7 @@ Splunk, Sumo Logic, Elastic/Kibana, and Grafana are supported. The skill parses 
 | `cribl-stream-packs` | Author and modify Stream Packs: pipeline YAML, routes, sources/destinations, `vars.yml`, OCSF/CIM/CSL normalization, JSON⇄YAML conversion, offline validation, `.crbl` packaging, API deploy. | degraded |
 | `cribl-search-packs` | Author and modify Search Packs: dashboards, saved searches, Datatypes, macros, lookups, `pack(…)` references, global access, `.crbl` packaging, Dispensary standards. | full |
 | `cribl-rest-collector-builder` | Turn vendor API docs into ready-to-import `collector.json` and `breaker.json` for a Stream REST collector — pagination, auth, and event breaking included. | full |
+| `cribl-troubleshoot` | Evidence-first triage for Stream, Edge, Search and Lake: backpressure/PQ, data loss, worker health, performance, connectivity, Edge and Search/Lake playbooks, plus decoders for Cribl log lines, metrics and errors. Can query `cribl_internal_logs` through the Cribl MCP. | degraded |
 
 The **Desktop** column is the `desktop:` field in each skill's frontmatter: `full` means it works as-is in Claude Desktop; `degraded` means the reference material works in chat but the bundled scripts or deploy steps need a shell, so run those in Claude Code.
 

@@ -42,12 +42,12 @@ Releases are listed in [CHANGELOG.md](./CHANGELOG.md). For more on plugin manage
 
 | Plugin | Description |
 |--------|-------------|
-| **[cribl-core](./plugins/cribl-core/README.md)** | Cribl product expertise and authoring workflows. Answers product questions from live Cribl docs, builds and migrates Cribl Search dashboards, authors Stream and Search Packs, and generates REST collector configs from API documentation. |
+| **[cribl-core](./plugins/cribl-core/README.md)** | Cribl product expertise and authoring workflows. Answers product questions from live Cribl docs, builds and migrates Cribl Search dashboards, authors Stream and Search Packs, generates REST collector configs from API documentation, and troubleshoots Cribl deployments from logs and metrics. |
 | **[app-creation](https://github.com/Cribl-Community/claude-cribl-app-plugins/tree/main/plugins/app-creation)** | Author Cribl Apps: `app-questions` → `app-brief` → `app-validate` → `app-implement`. Maintained in [claude-cribl-app-plugins](https://github.com/Cribl-Community/claude-cribl-app-plugins) and linked into this marketplace, so you get the latest from that repo — file issues and PRs there. |
 
 ## Skills
 
-Installing `cribl-core` gives you five skills:
+Installing `cribl-core` gives you six skills:
 
 | Skill | Use it to |
 |-------|-----------|
@@ -56,6 +56,7 @@ Installing `cribl-core` gives you five skills:
 | `cribl-stream-packs` | Author and modify Cribl Stream Packs: pipeline YAML, routes, sources/destinations, OCSF/CIM/CSL normalization, `vars.yml`, packaging, and API deploy. |
 | `cribl-search-packs` | Author and modify Cribl Search Packs: dashboards, saved searches, Datatypes, macros, lookups, `pack(…)` references, and `.crbl` packaging. |
 | `cribl-rest-collector-builder` | Turn a vendor's API docs into ready-to-import `collector.json` and `breaker.json` for a Cribl Stream REST collector. |
+| `cribl-troubleshoot` | Diagnose Stream, Edge, Search and Lake problems from logs, metrics, config and diag bundles: six phases of evidence-first triage, symptom playbooks, and a lookup for Cribl log lines, metrics and error strings. |
 
 Skills activate automatically when your request matches, or you can invoke one directly — `/cribl-stream-packs`, `/cribl-dashboard-builder`, and so on.
 
