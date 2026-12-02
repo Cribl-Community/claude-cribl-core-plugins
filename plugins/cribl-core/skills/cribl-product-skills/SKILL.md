@@ -72,6 +72,8 @@ From each doc-set index, identify the **2–5 most relevant Markdown page URLs**
 ## Step 4 — Answer
 
 Using the authoritative pages, answer the user completely and accurately:
+- **Match the deployment context.** Before giving commands, API calls or config, establish whether the user is on Cribl.Cloud (with or without hybrid Workers), a customer-managed distributed deployment (with or without classic GitOps), or a single instance — ask if it matters and isn't clear. Read `references/DEPLOYMENT-CONTEXTS.md` (in Claude Code: `${CLAUDE_PLUGIN_ROOT}/skills/cribl-product-skills/references/DEPLOYMENT-CONTEXTS.md`) for which capabilities exist where and how base URLs, auth, commit/deploy, RBAC and GitOps differ, and say so when something the user asked for doesn't apply to their context
+- If the user is diagnosing a failure (data not arriving, backpressure, workers down, errors in `cribl.log`) rather than asking how something works, hand over to `/cribl-troubleshoot`
 - Include exact config syntax, JSON, YAML, or JavaScript as applicable
 - Provide step-by-step instructions when relevant
 - Call out warnings, gotchas, and version notes from the docs
